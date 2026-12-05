@@ -21,7 +21,8 @@ Simple SQLite Client lets 4D code run arbitrary SQL against a local SQLite datab
 
 ## Requirements & platform notes
 
-- No special OS permission is required — this opens an ordinary local file through the SQLite library, not a system-protected resource.
+- No special OS permission is required for ordinary database files — this opens a local file through the SQLite library, not a system-protected resource. The exception is a file inside a TCC-protected location such as the Photos library (`~/Pictures/Photos Library.photoslibrary/database/Photos.sqlite`): macOS denies the open at the file level and the command returns `{error : 14}` (`SQLITE_CANTOPEN`) unless the 4D application itself has been granted **Full Disk Access** in System Settings → Privacy & Security.
+- macOS builds are universal (`arm64` + `x86_64`). Builds before 1.1.0 were Intel-only; see the `-9949` entry under troubleshooting.
 - `manifest.json` marks the command `threadSafe: true`. Each call opens and closes its own private SQLite connection and statement, with no shared/global state between calls, so this holds up under concurrent calls.
 - The database file at `path` is created automatically if it doesn't already exist (SQLite's own default behavior for `sqlite3_open()` — it opens with create+read/write permissions). If you need "must already exist" semantics, check for the file yourself before calling the command.
 - A long-running query yields periodically rather than blocking 4D's interface for its whole duration — you don't need to run it On Server or in a worker process just to avoid freezing the UI, though very large result sets still cost the memory/time to build the return collection.
@@ -134,6 +135,7 @@ End for each
 
 ## Error handling & troubleshooting
 
+- **The plugin fails to load with `-9949` ("License or privilege error") / "L'exécutable n'a pu être chargé, Erreur de licence ou de privilège".** This is not a 4D licence problem: it is what 4D reports when it cannot `dlopen` the plugin binary. On Apple Silicon it means the binary is Intel-only (`x86_64`), which a native `arm64` 4D cannot load. Releases **before 1.1.0** were built for Intel only; 1.1.0 and later are universal. Check with `lipo -archs "<bundle>/Contents/MacOS/Simple SQLite Client"` — it must list both `x86_64` and `arm64` — and upgrade rather than rebuilding 1.0.1. This is unrelated to macOS file permissions.
 - **`error` present, `values` absent → the file couldn't be opened or the SQL didn't prepare.** Check `error` against SQLite's own result-code table (e.g. `SQLITE_CANTOPEN`, `SQLITE_ERROR` for a syntax mistake, `SQLITE_MISUSE`); the path or SQL text is the first thing to check.
 - **`error` present *alongside* `values` → the query started returning rows, then failed mid-stream.** Treat `values` as a partial result, not a confirmed-complete one. Common causes: another process holding a conflicting lock on the file (`SQLITE_BUSY`), or a constraint/type error surfacing only when a later row is evaluated.
 - **A bound parameter appears to have no effect.** Confirm its 4D value is one of the supported kinds (Text, Real, Longint, Boolean, Null, Time) — anything else is silently left unbound rather than erroring, per the caveat above.
